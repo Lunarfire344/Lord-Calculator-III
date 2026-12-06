@@ -2,38 +2,80 @@
 mod tests{
     use super::*;
 
-    // #[test]
-    // fn variable_exponent_construction(){
-    //     let mut vector: Vec<Node> = Vec::with_capacity(5);
-    //     let variable = Token{token_type:Variable, token: Box::from("X") };
-    //     let coefficient = (4f32).to_string();
-    //     let exponent = (3f32).to_string();
-    //     construct_variable_coefficient_node(&mut vector, variable.clone(), coefficient.as_str(), exponent.as_str(), 0);
-    //     assert_eq!(5, vector.len());
-    //     assert_eq!(vector[0].get_token().token, coefficient.to_string());
-    //     assert_eq!(vector[1].get_token().token, exponent.to_string());
-    //     assert_eq!(*vector[2].get_token(), variable);
-    //     assert_eq!(vector[3].get_token().token, "^");
-    //     assert_eq!(vector[4].get_token().token, "*");
-    //      validate_double_linking(vector);
-    // }
+    #[test]
+    fn variable_exponent_construction(){
+        let mut vector: Vec<Node> = Vec::with_capacity(5);
+        let variable = Token{token_type:Variable, token: Box::from("X") };
+        let coefficient = 4f32.to_string();
+        let exponent = 3f32.to_string();
+        construct_variable_coefficient_node(&mut vector, variable.clone(), coefficient.as_str(), exponent.as_str(), 0);
+        assert_eq!(5, vector.len());
+        assert_eq!(*vector[0].get_token().token, coefficient);
+        assert_eq!(*vector[1].get_token().token, exponent);
+        assert_eq!(*vector[2].get_token(), variable);
+        assert_eq!(*vector[3].get_token().token, *"^");
+        assert_eq!(*vector[4].get_token().token, *"*");
+         validate_double_linking(vector);
+    }
 
-    // #[test]
-    // fn commutation(){
-    //     let test_1:String = String::from("2x/3x+45x+7x");
-    //     let (tree, _, root_index) = build_tree_from_string(test_1);
-    //     assert!(is_branch_commutable(&tree, root_index, None));
-    // }
-    //
-    // fn validate_double_linking(node_vec:Vec<Node>){
-    //     for index in 0..node_vec.len(){
-    //         let node = &node_vec[index];
-    //         if let Branching {child1, child2,..} = node{
-    //             assert_eq!(node_vec[*child1].parent_index(), index);
-    //             assert_eq!(node_vec[*child2].parent_index(), index);
-    //         }
-    //     }
-    // }
+    #[test]
+    fn commutation_addition(){
+        let test_1= "2x+3x+45x+7x";
+        let (tree, _, root_index) = build_tree_from_string(test_1);
+        assert!(is_branch_commutable(&tree, root_index, None));
+    }
+
+     #[test]
+     //I think this is fixable by adding subtraction to the commutable operators list and by allowing it to match with "+" parent characters and vice versa.
+     fn commutation_subtraction(){
+         let test_1= "2x-3x+45x-7x";
+         let (tree, _, root_index) = build_tree_from_string(test_1);
+         assert!(is_branch_commutable(&tree, root_index, None));
+     }
+
+    #[test]
+    #[should_panic]
+    fn commutation_division(){
+        let test_string = "2x * 3x / 4x";
+        let (tree, _, root_index) = build_tree_from_string(test_string);
+        assert!(is_branch_commutable(&tree, root_index, None));
+    }
+
+    #[test]
+    fn variable_combination_negatives(){
+        let test_1= "3x-2x";
+        let (mut tree, unique_variables, root_index) = build_tree_from_string(test_1);
+        tree = combine_all_variables(tree, root_index, unique_variables);
+        let thing = get_immediate_child_of_type(&tree, tree.len() - 1, Constant);
+        assert!(thing.is_some());
+        assert_eq!(thing.unwrap().get_token().token.as_ref(), "1");
+    }
+
+    #[test]
+    fn expression_validation(){
+        let equations: [&str; 6] = [
+            "5 + (  )",
+            "3 * 4 ^@",
+            "6 - 8 * 3 ++ 2",
+            "7 * (+3)",
+            "124 x",
+            "3 + (4 * "
+        ];
+
+        for equation in equations{
+            assert!(!validate_expression(equation));
+        }
+    }
+
+    fn validate_double_linking(node_vec:Vec<Node>){
+        for index in 0..node_vec.len(){
+            let node = &node_vec[index];
+            if let Branching {child1, child2,..} = node{
+                assert_eq!(node_vec[*child1].parent_index(), index);
+                assert_eq!(node_vec[*child2].parent_index(), index);
+            }
+        }
+    }
 }
 
 use text_io::read;
@@ -46,20 +88,25 @@ use crate::TokenCategory::{Constant, Operator, Parenthesis, Variable};
 
 const OPERATOR_PRECEDENCE_KEYS: [char; 6] = ['^', '*', '/', '+', '-', '='];
 const OPERATOR_PRECEDENCE_VALUES: [i32; 6] = [2,1,1,0,0,-1];
-const COMMUTABLE_OPERATORS: [&str;2] = ["*", "+"];
+const COMMUTABLE_OPERATORS: [&str;3] = ["*", "+", "-"];
 fn main() {
-    todo!("Commutation checker probably doesn't handle negatives correctly");
-    todo!("Commutation checker also doesn't reject division");
     // todo!("Test that is_branch_equal works on nodes with different child reference indices (i.e. they are in different vectors), but the same tokens");
     //It probably doesn't
+    // todo!("Replace node probably unnecessarily decrements indices for single-node replacement");
+    let test_1= "3x-2x";
+    let (mut tree, unique_variables, root_index) = build_tree_from_string(test_1);
+    tree = combine_all_variables(tree, root_index, unique_variables);
+    print_tree(&tree, root_index, &mut String::from(""), true);
+    for i in tree{
+        println!("{}", i.parent_index());
+    }
+    panic!();
 
-    // test_validation();
     // let mut user_input: String = read!("{}\n");
 
-    let mut user_input = String::from("2 + 2");
-    user_input.retain(|c| !c.is_whitespace());
+    let user_input = String::from("2 + 2");
 
-    let (tree, unique_variables, root_index) = build_tree_from_string(&*user_input);
+    let (mut tree, unique_variables, root_index) = build_tree_from_string(&*user_input);
 
     if unique_variables.len() == 0{
         //No variables, evaluate as normal.
@@ -67,7 +114,7 @@ fn main() {
         return;
     }
 
-    // root_node = combine_all_variables(root_node, &unique_variables);
+    tree = combine_all_variables(tree, root_index, unique_variables);
 
     // println!("Tree after variable commutation:");
     // print_tree(&root_node, &mut String::from(""), true);
@@ -122,7 +169,8 @@ fn explicitize_implicit_operators(tokens:&mut Vec<Token>){
 }
 
 fn build_tree_from_string(input: &str) -> (Vec<Node>, Vec<VariableTerm>, usize){
-    let input = input;
+    let input:String= input.chars().filter(|char| !char.is_whitespace()).collect();
+    let input = input.as_str();
     if !validate_expression(&input){
         panic!("Invalid expression");
     }
@@ -192,6 +240,12 @@ fn build_tree_from_string(input: &str) -> (Vec<Node>, Vec<VariableTerm>, usize){
 
     //Rebuild the tree to index it. This feels incredibly inefficient.
     let root_index:usize = tree.len()- 1;
+    let mut new_vec = Vec::with_capacity(tree.len());
+    for i in 0..tree.len() {
+        new_vec.push(construct_constant(Box::from("1"), 0));
+    }
+    tree = establish_double_linking(&tree, new_vec, root_index, 0);
+
     println!("Tree before pruning:");
     print_tree(&tree, root_index, &mut String::from(""), true);
 
@@ -284,30 +338,42 @@ fn validate_expression(input: &str) -> bool{
     validate_parenthesis(input)
 }
 
-///is the node in the form n * variable
-// fn is_node_variable_coefficient(node:&Node) -> bool{
-//     if let Branching(token, child1, child2, ..) = node{
-//         if token.token != "*" {return false}
-//
-//         if check_this_and_that(|node| -> bool {node.get_token().token_type == Constant},|node| -> bool {node.get_token().token_type == Variable}, child1, child2){
-//             return true;
-//         }
-//
-//         if check_this_and_that(|node| -> bool {node.get_token().token_type == Constant},|node| -> bool {is_node_variable_exponent(&node)}, child1, child2){
-//             return true;
-//         }
-//     };
-//         false
-// }
-//
-// fn is_node_variable_exponent(node:&Node) -> bool{
-//     if let Branching(token, child1, _, _) = node{
-//         if token.token != "^" {return false;}
-//         //Only check the left child because the exponent base is always the left node
-//         return child1.get_token().token_type == Variable;
-//     }
-//     false
-// }
+// is the node in the form n * variable
+fn is_node_variable_coefficient(node_vec:&Vec<Node>, index:usize) -> bool{
+    let node = &node_vec[index];
+    if let Branching{token, child1, child2, ..} = node{
+        if *token.token != *"*" {return false}
+
+        if check_this_and_that(|node| -> bool {node.get_token().token_type == Constant},|node| -> bool {node.get_token().token_type == Variable}, &node_vec[*child1], &node_vec[*child2]){
+            return true;
+        }
+
+        //This function call and the pair of if statements below SHOULD BE semantically equivalent, but the function is giving me an error I don't know how to fix so I'
+        // if check_this_and_that(|node| -> bool {node.get_token().token_type == Constant}, |&node| -> bool {is_node_variable_exponent(node_vec, &node)}, &node_vec[child1], &node_vec[child2]){
+        //     return true;
+        // }
+        let node1 = &node_vec[*child1];
+        let node2 = &node_vec[*child2];
+        if node1.get_token().token_type == Constant && is_node_variable_exponent(node_vec, node2) {
+            return true;
+        }
+
+        if node2.get_token().token_type == Constant && is_node_variable_exponent(node_vec, node1) {
+            return true;
+        }
+    };
+        false
+}
+
+///Is the indicated node a variable-exponent node. Returns false if provided a variable-coefficient node.
+fn is_node_variable_exponent(node_vec:&Vec<Node>, node:&Node) -> bool{
+    if let Branching{token, child1, ..} = node{
+        if *token.token != *"^" {return false;}
+        //Only check the left child because the exponent base is always the right node
+        return node_vec[*child1].get_token().token_type == Variable;
+    }
+    false
+}
 //
 fn combine_nodes<'a>(mut node_vec: Vec<Node>, variable:Option<&VariableTerm>, index1:usize, index2: usize) -> Vec<Node>
 {
@@ -352,37 +418,36 @@ fn combine_nodes<'a>(mut node_vec: Vec<Node>, variable:Option<&VariableTerm>, in
     replace_node_at_index(node_vec, identity_node_index, index2)
 }
 
-// fn combine_all_variables(mut tree:Vec<Node>, root_index:usize, variables:Vec<VariableTerm>) -> Vec<Node>{
-//     let mut tree_iterator = construct_tree_iterator(&tree, root_index);
-//     let mut result: Vec<Vec<usize>> = Vec::with_capacity(variables.len());
-//     for _ in 0..variables.len(){
-//         result.push(Vec::new());
-//     }
-//
-//     while let Some(node_index) = tree_iterator.next(){
-//         let node = &tree[node_index];
-//         let term = convert_node_to_variable_term(&tree, root_index);
-//
-//         if !term.is_some(){continue;}
-//         let term = term.unwrap();
-//
-//         let variable_index:usize = variables.iter().position(|thing| *thing == term).unwrap();
-//
-//         result[variable_index].push(node_index);
-//         tree_iterator.skip_next_branch = true;
-//     };
-//
-//     let mut i:usize = 0;
-//     for mut result_set in result{
-//         //It should be possible to remove the value, rather than cloning it
-//         let var_term = variables[i].clone();
-//         while result_set.len() > 1{
-//             tree = combine_nodes(tree, Some(&var_term), result_set[0], result_set.swap_remove(1))
-//         }
-//         i +=1;
-//     }
-//     tree
-// }
+fn combine_all_variables(mut tree:Vec<Node>, root_index:usize, variables:Vec<VariableTerm>) -> Vec<Node>{
+    let mut tree_iterator = construct_tree_iterator(&tree, root_index);
+    let mut result: Vec<Vec<usize>> = Vec::with_capacity(variables.len());
+    for _ in 0..variables.len(){
+        result.push(Vec::new());
+    }
+
+    while let Some(node_index) = tree_iterator.next(){
+        let term = convert_node_to_variable_term(&tree, node_index);
+
+        if !term.is_some(){continue;}
+        let term = term.unwrap();
+
+        let variable_index:usize = variables.iter().position(|thing| *thing == term).unwrap();
+
+        result[variable_index].push(node_index);
+        tree_iterator.skip_next_branch = true;
+    };
+
+    let mut i:usize = 0;
+    for mut result_set in result{
+        //It should be possible to remove the value, rather than cloning it
+        let var_term = variables[i].clone();
+        while result_set.len() > 1{
+            tree = combine_nodes(tree, Some(&var_term), result_set[0], result_set.swap_remove(1))
+        }
+        i +=1;
+    }
+    tree
+}
 
 fn is_branch_commutable(node_vec:&Vec<Node>, index:usize, parent_character:Option<&str>) -> bool{
     let new_parent_character:&str = match parent_character{
@@ -396,13 +461,17 @@ fn is_branch_commutable(node_vec:&Vec<Node>, index:usize, parent_character:Optio
 
     match &node_vec[index]{
         Branching {child1, child2, token, ..} =>{
-            if !(
-                (parent_character.is_some() && *token.token != *new_parent_character)
-                || (*token.token != *"*" || !get_immediate_child_of_type(node_vec, index, Variable).is_some())
-                || (*token.token != *"^" || (
-                    !get_immediate_child_of_type(node_vec, *child1, Variable).is_some() && !get_immediate_child_of_type(node_vec, *child2, Variable).is_some()))
-            )
-            {return false};
+            println!("{}", token.token);
+            if
+                //There is an existing commutative character, and the new token does not match it, so the branch isn't commutative unless...
+                (parent_character.is_some() && !is_matching_commutable_operator(token.token.as_ref(), new_parent_character))
+                    //It is a variable-coefficient node
+                && !is_node_variable_coefficient(node_vec, index)
+                    //or it is a variable-exponent node
+                && !is_node_variable_exponent(node_vec, &node_vec[index])
+            {
+                return false
+            };
 
             let child1valid = if node_vec[*child1].get_token().token_type == Operator {is_branch_commutable(node_vec, *child1, Some(&new_parent_character)) } else {true};
             let child2valid = if node_vec[*child2].get_token().token_type == Operator {is_branch_commutable(node_vec, *child2, Some(&new_parent_character)) } else {true};
@@ -413,9 +482,18 @@ fn is_branch_commutable(node_vec:&Vec<Node>, index:usize, parent_character:Optio
     }
 }
 
+///NOTE: This function does not actually check operator commutability
+fn is_matching_commutable_operator(first:&str, second:&str) -> bool{
+    if first == second {return true};
+
+    if first == "+" && second == "-" {return true};
+
+    if second == "-" && first == "+" {true} else {false}
+}
+
 fn construct_variable_coefficient_node<'a>(node_vec: &mut Vec<Node>, variable:Token, coefficient:&'a str, exponent:&'a str, parent_index:usize) -> usize{
     //offset index to get the index where the multiplication node will be
-    let final_index = node_vec.len() + if (exponent == "1") { 3} else {4};
+    let final_index = node_vec.len() + if exponent == "1" { 3} else {4};
     let coefficient_index = push_return_index(node_vec, construct_constant(Box::from(coefficient), final_index));
     let new_token = Token{token_type:Operator, token: Box::from("*") };
 
@@ -431,7 +509,7 @@ fn construct_variable_coefficient_node<'a>(node_vec: &mut Vec<Node>, variable:To
 
     let variable_child = push_return_index( node_vec, Terminal{token:variable, parent:final_index});
     node_vec.push(Branching{token:new_token, child1:coefficient_index, child2:variable_child, parent:parent_index});
-    return node_vec.len() - 1;
+    node_vec.len() - 1
 }
 
 // fn get_parent_of_node(root_node: &Node, child_index:usize) -> &Node {
@@ -467,35 +545,24 @@ fn push_new_node_to_stack<'a>(stack: &mut VecDeque<usize>, node_token: Token, ch
     nodes
 }
 fn test_validation(){
-    let equations: [&str; 6] = [
-        "5 + (  )",
-        "3 * 4 ^@",
-        "6 - 8 * 3 ++ 2",
-        "7 * (+3)",
-        "124 x",
-        "3 + (4 * "
-    ];
 
-    for equation in equations{
-        println!("{}", validate_expression(equation))
-    }
 }
 
-// fn index_tree<'a>(original_vec:&Vec<Node>, mut tree_vec:Vec<Node>, reference_index:usize, tree_index:usize) -> Vec<Node>{
-//     let parent_index = reference_index / 2;
-//     match &original_vec[reference_index]{
-//         Branching{token, child1, child2, _, _} =>{
-//             tree_vec[reference_index] = Branching(token.clone(), *child1, *child2, tree_index, parent_index);
-//             tree_vec = index_tree(original_vec, tree_vec, *child1, tree_index * 2);
-//             tree_vec = index_tree(original_vec, tree_vec, *child2, tree_index * 2 + 1);
-//             tree_vec
-//         }
-//         Terminal{token, _, _} => {
-//             tree_vec[reference_index] = Terminal(token.clone(), tree_index, parent_index);
-//             tree_vec
-//         }
-//     }
-// }
+fn establish_double_linking<'a>(original_vec:&Vec<Node>, mut tree_vec:Vec<Node>, reference_index:usize, parent_index:usize) -> Vec<Node>{
+
+    match &original_vec[reference_index]{
+        Branching{token, child1, child2, ..} =>{
+            tree_vec[reference_index] = Branching{token:token.clone(), child1:*child1, child2:*child2, parent:parent_index};
+            tree_vec = establish_double_linking(original_vec, tree_vec, *child1, reference_index);
+            tree_vec = establish_double_linking(original_vec, tree_vec, *child2, reference_index);
+            tree_vec
+        }
+        Terminal{token, ..} => {
+            tree_vec[reference_index] = Terminal{token:token.clone(), parent:parent_index};
+            tree_vec
+        }
+    }
+}
 
 fn validate_parenthesis(input: &str) -> bool{
     let mut number: i32 = 0;
@@ -710,7 +777,7 @@ fn build_token_of_type(category: TokenCategory, data: &str) -> (Token, &str){
         end_of_current_token += 1;
     }
 
-    let token_token = &data[0..(end_of_current_token - 1)];
+    let token_token = &data[0..end_of_current_token];
         (Token {token_type: category, token: Box::from(token_token) }, &data[end_of_current_token..])
 }
 
@@ -740,10 +807,10 @@ fn remove_node_from_tree(mut node_vec: Vec<Node>, index:usize) -> Vec<Node>{
         let current_node = &node_vec[index];
         let new_node = match current_node{
             Branching {parent, child1, child2, token} =>{
-                Branching {parent:reduction_vector[*parent], child1:reduction_vector[*child1], child2:reduction_vector[*child2], token:token.clone()}
+                Branching {parent:*parent - reduction_vector[*parent], child1:*child1 - reduction_vector[*child1], child2:*child2 - reduction_vector[*child2], token:token.clone()}
             }
             Terminal {parent, token} =>{
-                Terminal {parent:reduction_vector[*parent], token:token.clone()}
+                Terminal {parent:*parent - reduction_vector[*parent], token:token.clone()}
             }
         };
         node_vec[index] = new_node;
@@ -777,7 +844,7 @@ fn get_node_children(node_vec:&Vec<Node>, index:usize) -> Vec<usize>{
     return_value
 }
 
-fn construct_tree_iterator(vec: &Vec<Node>, start:usize) -> TreeIterator {
+fn construct_tree_iterator(vec: &'_ Vec<Node>, start:usize) -> TreeIterator<'_> {
     TreeIterator{current:None, vector:vec, root_index:start, unexplored:VecDeque::new(), skip_next_branch:false}
 }
 
